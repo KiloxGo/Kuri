@@ -13,7 +13,7 @@ import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 
 /** 加载失败的原因。needsLogin 时界面给出登录入口。 */
-internal data class Problem(val message: String, val needsLogin: Boolean = false)
+internal data class Problem(val message: String, val needsLogin: Boolean = false, val private: Boolean = false)
 
 /**
  * 页面状态放在导航栈里，不随界面销毁，返回时列表和滚动位置原样还在。
@@ -35,7 +35,7 @@ internal abstract class PageModel(private val scope: CoroutineScope) {
             try {
                 block()
             } catch (error: IOException) {
-                if (job === self) problem = Problem(error.message ?: "加载失败", error is LoginRequired)
+                if (job === self) problem = Problem(error.message ?: "加载失败", error is LoginRequired, error is PrivateSpace)
             } finally {
                 if (job === self) loading = false
             }

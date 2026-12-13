@@ -245,7 +245,16 @@ internal object Forum {
     suspend fun profile(uid: String?): Profile = fetch(
         if (uid == null) "${ForumHost}home.php?mod=space&do=profile&mycenter=1&mobile=2" else spaceUrl(uid, "profile"), SpaceParser::profile)
 
-    suspend fun feed(url: String, page: Int): FeedPage = fetch(if (page == 1) url else "$url&page=$page", SpaceParser::feed)
+    /** 空间里的栏目。手机版说没有页面时，到电脑版确认是不是主人设了隐私。 */
+    private suspend fun <T> section(url: String, parse: (String) -> T): T = try {
+        fetch(url, parse)
+    } catch (error: ForumNotice) {
+        if ("mod=space" !in url || !SpaceParser.noMobilePage(error.message)) throw error
+        val desktop = url.replace("mobile=2", "mobile=no").let { if ("mobile=" in it) it else "$it&mobile=no" }
+        throw if (fetch(desktop, SpaceParser::isPrivate)) PrivateSpace() else ForumNotice("论坛没有给这一栏做手机页面，暂时看不了")
+    }
+
+    suspend fun feed(url: String, page: Int): FeedPage = section(if (page == 1) url else "$url&page=$page", SpaceParser::feed)
 
     suspend fun blog(uid: String, id: String, page: Int): BlogPage = fetch("${blogUrl(uid, id)}&page=$page") { SpaceParser.blog(id, it) }
 
@@ -331,10 +340,10 @@ internal object Forum {
         fetch("$url&page=$page") { html -> AccountPages.credits(html).let { Paged(it.tabs, it.entries, it.pages) } }
 
     suspend fun albums(url: String, page: Int): Paged<List<FeedTab>, Album> =
-        fetch("$url&page=$page") { html -> AccountPages.albums(html).let { Paged(it.tabs, it.albums, it.pages) } }
+        section("$url&page=$page") { html -> AccountPages.albums(html).let { Paged(it.tabs, it.albums, it.pages) } }
 
     suspend fun album(url: String, page: Int): Paged<String, String> =
-        fetch("$url&page=$page") { html -> AccountPages.albums(html).let { Paged(it.name, it.pictures, it.pages) } }
+        section("$url&page=$page") { html -> AccountPages.albums(html).let { Paged(it.name, it.pictures, it.pages) } }
 
     const val profileFormUrl = "${ForumHost}home.php?mod=spacecp&ac=profile&op=base&mobile=2"
 

@@ -107,6 +107,7 @@ internal fun Pondering(title: String, text: String, action: String? = null, modi
 @Composable
 internal fun ProblemView(problem: Problem, retry: () -> Unit, login: () -> Unit) {
     if (problem.needsLogin) Pondering("登录后才能进来", "这里只对论坛会员开放。", "去登录", onAction = login)
+    else if (problem.private) Pondering("这里没有对你开放", "主人设置了谁能看到这一栏，加为好友后也许可以看。")
     else Pondering("没能打开", problem.message, "再试一次", onAction = retry)
 }
 

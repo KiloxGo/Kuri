@@ -123,6 +123,9 @@ internal data class ThreadPage(
 /** 论坛返回的提示页，例如权限不足、帖子不存在。 */
 internal class ForumNotice(message: String) : java.io.IOException(message)
 
+/** 空间主人设了隐私，这一栏不对自己开放。重试没有用。 */
+internal class PrivateSpace : java.io.IOException("对方的隐私设置不允许查看这里")
+
 /** 把 Discuz 手机版 HTML 转成数据。不依赖 Android，可以直接单元测试。 */
 internal object ForumParser {
     fun document(html: String): Document {

@@ -215,6 +215,16 @@ class SpaceParserTest {
         assertTrue(!Updates.newer("0.1.0", "0.1.1"))
     }
 
+    /** 隐私拦截页只有电脑版，手机版的提示要能认出来。 */
+    @Test fun privateSpace() {
+        val mobile = """<html><body><div class="jump_c"><p>您访问的页面无手机页面，是否进一步访问电脑版？</p></div></body></html>"""
+        assertTrue(SpaceParser.noMobilePage(assertThrows(ForumNotice::class.java) { SpaceParser.feed(mobile) }.message))
+        assertTrue(!SpaceParser.noMobilePage("没有权限"))
+        assertTrue(SpaceParser.isPrivate("""<div id="ct"><h2 class="xs2">抱歉！由于 馒头 的隐私设置，您不能访问当前内容</h2></div>"""))
+        // 日志里写到「隐私设置」不算。
+        assertTrue(!SpaceParser.isPrivate("""<div id="ct"><h2>馒头的记录</h2><p>改了隐私设置，您不能访问当前内容</p></div>"""))
+    }
+
     @Test fun reactions() {
         val data = SpaceParser.reactions(SpaceFixtures.reactions)
         assertEquals(listOf("路过" to 0, "鲜花" to 2), data.items.map { it.name to it.count })

@@ -221,6 +221,10 @@ internal object SpaceParser {
         )
     }
 
+    /** 隐私拦截页只有电脑版，手机版会说成「无手机页面」。 */
+    fun noMobilePage(notice: String?) = notice != null && "无手机页面" in notice
+    fun isPrivate(desktop: String) = Jsoup.parse(desktop).select("#ct h2").any { "隐私设置" in it.text() && "不能访问" in it.text() }
+
     /** 提示页上的文字。 */
     fun notice(html: String): String? = Jsoup.parse(html, ForumHost).selectFirst(".jump_c, #messagetext")
         ?.let { it.selectFirst("p")?.text()?.ifBlank { null } ?: it.text() }?.ifBlank { null }

@@ -154,6 +154,8 @@ class ScreenshotTest {
         assertEquals("$SourceUrl/releases/tag/v9.0.0", opened.dataString)
     }
 
+    @Test fun privateSpace() { render { ProblemView(Problem("", private = true), {}, {}) }; shoot("private") }
+
     @Test fun settings() {
         render { SettingsScreen(store, padding, false, login = {}) {} }
         shoot("settings")
