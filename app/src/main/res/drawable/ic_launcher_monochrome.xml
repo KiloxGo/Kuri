@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 主题图标：头发剪影挖出脸，再补上眼睛、手和问号。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.052" android:scaleY="0.052" android:translateX="19.5" android:translateY="20">
+        <path android:fillColor="#000000" android:fillType="evenOdd"
+            android:pathData="M720,85 C560,90 440,180 370,300 C300,360 285,425 342,490 C320,555 345,605 385,620 L432,720 C435,860 400,930 375,1000 C340,1100 380,1170 445,1195 L455,1800 L1150,1800 L1135,1190 C1230,1130 1290,1030 1255,930 C1210,830 1150,720 1105,600 C1155,520 1160,440 1105,370 C1130,300 1110,240 1030,205 C960,130 860,85 720,85 Z M500,716 C470,640 460,600 465,550 C530,520 570,460 590,400 C600,440 585,480 560,502 C610,480 628,420 635,350 C645,430 665,490 700,530 C750,510 790,470 800,425 L815,490 C860,430 872,350 870,250 C890,340 940,420 990,480 C1000,550 1000,600 995,658 C960,740 900,795 800,815 C700,830 570,805 500,716 Z M530,900 L680,860 C660,900 640,930 630,1000 Z M870,860 L1020,900 L800,1040 L790,960 Z" />
+        <path android:fillColor="#000000" android:pathData="M534,607 a58,80 0 1,0 116,0 a58,80 0 1,0 -116,0 M846,555 a57,80 0 1,0 114,0 a57,80 0 1,0 -114,0" />
+    </group>
+    <path android:strokeColor="#000000" android:strokeWidth="3.6" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M25.2,41.2 C26.4,36.6 33.2,36.8 32.4,41.8 C32,44.2 29.2,44.6 29.6,47.6" />
+    <path android:fillColor="#000000" android:pathData="M27.8,53 a2.1,2.1 0 1,0 4.2,0 a2.1,2.1 0 1,0 -4.2,0" />
+</vector>

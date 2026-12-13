@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">Kuri</string>
+    <style name="Theme.Kuri" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#FBF5EA</item>
+        <item name="android:colorAccent">#9A6A3C</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>
