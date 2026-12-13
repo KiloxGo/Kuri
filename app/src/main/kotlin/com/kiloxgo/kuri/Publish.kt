@@ -44,9 +44,6 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.Jsoup
-import org.jsoup.nodes.Element
-import org.jsoup.nodes.Node
-import org.jsoup.nodes.TextNode
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 
@@ -75,7 +72,7 @@ internal object Pictures {
     }
 
     /** 重新编码成 JPEG，顺便去掉照片里的拍摄地点等信息。动图保持原样。 */
-    suspend fun read(context: Context, uri: Uri): Picture = withContext(Dispatchers.IO) {
+    suspend fun read(context: Context, uri: Uri, preview: Int = 240): Picture = withContext(Dispatchers.IO) {
         if (context.contentResolver.getType(uri) == "image/gif") {
             val bytes = try {
                 context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
@@ -83,14 +80,14 @@ internal object Pictures {
                 throw IOException("这张图片打不开", error)
             } ?: throw IOException("这张图片打不开")
             if (bytes.size > limit) throw IOException("动图不能超过 5 MB")
-            return@withContext Picture(bytes, "image.gif", "image/gif", decode(context, uri, 240))
+            return@withContext Picture(bytes, "image.gif", "image/gif", decode(context, uri, preview))
         }
         val full = decode(context, uri, 4096)
         var quality = 92
         var bytes = jpeg(full, quality)
         while (bytes.size > limit && quality > 40) { quality -= 12; bytes = jpeg(full, quality) }
         if (bytes.size > limit) throw IOException("图片太大，论坛不接受")
-        val scale = 240f / maxOf(full.width, full.height, 240)
+        val scale = preview.toFloat() / maxOf(full.width, full.height, preview)
         Picture(bytes, "image.jpg", "image/jpeg",
             Bitmap.createScaledBitmap(full, (full.width * scale).toInt().coerceAtLeast(1), (full.height * scale).toInt().coerceAtLeast(1), true))
     }
@@ -155,7 +152,7 @@ internal class Photo(val number: Int, val uri: Uri?, done: Uploaded? = null) {
  */
 @Stable
 internal class PhotoTray(private val key: String, private val store: KuriStore, private val scope: CoroutineScope, private val page: String,
-    private val send: suspend (Ticket, Picture) -> Uploaded) {
+    private val preview: Int = 240, private val send: suspend (Ticket, Picture) -> Uploaded) {
     val photos = mutableStateListOf<Photo>()
     private var ticket: Ticket? = null
     private val line = Mutex()
@@ -181,13 +178,13 @@ internal class PhotoTray(private val key: String, private val store: KuriStore, 
         store.saveDraft("$key:photos", if (all.length() == 0) "" else all.toString())
     }
 
-    /** 返回新图片的记号，由界面插到光标处。 */
-    fun add(context: Context, uris: List<Uri>): List<String> {
+    /** 返回新图片，由界面放到光标处。 */
+    fun add(context: Context, uris: List<Uri>): List<Photo> {
         val first = (photos.maxOfOrNull { it.number } ?: 0) + 1
         val added = uris.mapIndexed { index, uri -> Photo(first + index, uri) }
         photos += added
         added.forEach { upload(context, it) }
-        return added.map { it.mark }
+        return added
     }
 
     fun upload(context: Context, photo: Photo) {
@@ -198,7 +195,7 @@ internal class PhotoTray(private val key: String, private val store: KuriStore, 
             line.withLock {
                 if (photo !in photos) return@withLock
                 try {
-                    val picture = Pictures.read(context.applicationContext, uri)
+                    val picture = Pictures.read(context.applicationContext, uri, preview)
                     photo.preview = picture.preview
                     val pass = ticket ?: Forum.ticket(page).also { ticket = it }
                     photo.done = send(pass, picture)
@@ -246,7 +243,7 @@ internal fun PhotoBar(tray: PhotoTray, value: TextFieldValue, change: (TextField
     val colors = Theme.colors
     val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(12)) { uris ->
-        if (uris.isNotEmpty()) change(value.insert(tray.add(context, uris)))
+        if (uris.isNotEmpty()) change(value.insert(tray.add(context, uris).map { it.mark }))
     }
     LazyRow(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
         item("add") {
@@ -273,67 +270,4 @@ internal fun PhotoBar(tray: PhotoTray, value: TextFieldValue, change: (TextField
         }
     }
     tray.photos.firstNotNullOfOrNull { it.error }?.let { Label(it, 12, colors.coral) }
-}
-
-/**
- * 日志正文在网站里是 HTML。编辑时换行照常显示，图片和样式写成「[原图1]」「[样式2]…[/样式2]」这样的记号，
- * 保存时按记号还原成原来的标签，不丢格式。
- */
-internal object Markup {
-    class Marked(val text: String, val marks: Map<String, String>)
-
-    private val names = mapOf("b" to "粗体", "strong" to "粗体", "i" to "斜体", "em" to "斜体", "u" to "下划线", "s" to "删除线", "strike" to "删除线",
-        "del" to "删除线", "a" to "链接", "p" to "段落", "div" to "段落", "blockquote" to "引用")
-
-    /** 这些标签里面不拆开，整块保留。 */
-    private val whole = setOf("table", "iframe", "video", "audio", "embed", "object", "hr", "ul", "ol", "pre")
-
-    fun read(html: String): Marked {
-        val text = StringBuilder()
-        val marks = LinkedHashMap<String, String>()
-        fun mark(name: String, value: String) = "$name${marks.size + 1}".also { marks[it] = value }
-        fun walk(node: Node) {
-            val tag = node.nodeName()
-            when {
-                node is TextNode -> text.append(node.wholeText.replace(Regex("[\r\n]+"), "").replace(' ', ' '))
-                node !is Element -> Unit
-                tag == "br" -> text.append('\n')
-                tag == "img" -> text.append("[${mark("原图", node.outerHtml().trim())}]")
-                tag in whole -> text.append("[${mark("原样", node.outerHtml().trim())}]")
-                tag in setOf("p", "div") && node.attributesSize() == 0 -> {
-                    if (text.isNotEmpty() && !text.endsWith('\n')) text.append('\n')
-                    node.childNodes().forEach(::walk)
-                    if (!text.endsWith('\n')) text.append('\n')
-                }
-                // 空的样式标签没有内容可保留。
-                node.text().isBlank() && node.selectFirst("img, " + whole.joinToString()) == null -> node.childNodes().forEach(::walk)
-                else -> {
-                    val name = mark(names[tag] ?: "样式", node.shallowClone().outerHtml().trim().substringBeforeLast("</"))
-                    text.append("[$name]")
-                    node.childNodes().forEach(::walk)
-                    text.append("[/$name]")
-                }
-            }
-        }
-        val document = Jsoup.parseBodyFragment(html)
-        document.outputSettings().prettyPrint(false)
-        document.body().childNodes().forEach(::walk)
-        return Marked(text.toString().trimEnd(), marks)
-    }
-
-    fun write(text: String, marks: Map<String, String>): String {
-        var html = SpaceParser.toHtml(text)
-        marks.forEach { (name, value) ->
-            val open = "[$name]"
-            val close = "[/$name]"
-            html = when {
-                name.startsWith("原") -> html.replace(open, value)
-                // 记号只剩一半时去掉样式，保留文字。
-                open in html && html.indexOf(close) > html.indexOf(open) ->
-                    html.replace(open, value).replace(close, "</${value.drop(1).takeWhile { it.isLetterOrDigit() }}>")
-                else -> html.replace(open, "").replace(close, "")
-            }
-        }
-        return html
-    }
 }

@@ -111,7 +111,7 @@ internal fun WriteSheet(draft: Draft, store: KuriStore, scope: CoroutineScope, s
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val focus = remember { FocusRequester() }
-    val tray = remember { if (draft.photos) PhotoTray(draft.url, store, scope, draft.url, Forum::attach) else null }
+    val tray = remember { if (draft.photos) PhotoTray(draft.url, store, scope, draft.url, send = Forum::attach) else null }
     Sheet(sending, closed) { close ->
         LaunchedEffect(Unit) { focus.requestFocus() }
         Label(draft.title, 18, weight = FontWeight.Bold, lines = 1)
@@ -170,52 +170,6 @@ internal fun ConfirmSheet(request: Confirm, scope: CoroutineScope, closed: () ->
                         error = problem.message ?: "操作失败"
                         busy = false
                     }
-                }
-            }
-        }
-    }
-}
-
-private val privacies = listOf(Choice("0", "所有人可见"), Choice("1", "好友可见"), Choice("3", "仅自己可见"))
-
-/** 写日志。整页只有标题和正文，选项收在底部。 */
-@Composable
-internal fun EditorScreen(model: EditorModel, padding: PaddingValues, actions: Actions, done: () -> Unit) {
-    LaunchedEffect(model) { if (!model.ready && !model.loading) model.load() }
-    val problem = model.problem
-    if (!model.ready) {
-        Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding(), start = 16.dp, end = 16.dp)) {
-            if (problem != null) ProblemView(problem, model::load, actions.login) else Waiting(Wait.Pen)
-        }
-        return
-    }
-    var title by remember(model) { mutableStateOf(TextFieldValue(model.title)) }
-    var body by remember(model) { mutableStateOf(TextFieldValue(model.body, TextRange(model.body.length))) }
-    val colors = Theme.colors
-    Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).imePadding()) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Field(title, "标题", 26, Modifier.fillMaxWidth(), FontWeight.Bold, single = true) { title = it; model.editTitle(it.text) }
-            Field(body, "今天发生了什么？", 17, Modifier.fillMaxWidth().heightIn(min = 320.dp)) { body = it; model.editBody(it.text) }
-        }
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(colors.card).navigationBarsPadding()
-            .padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (problem != null) Label(problem.message, 13, colors.coral)
-            if (model.marks.isNotEmpty()) Label("方括号里是原文的图片和样式，留着就不会丢", 12, colors.muted)
-            PhotoBar(model.tray, body) { body = it; model.editBody(it.text) }
-            if (model.kinds.size > 1) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(model.kinds, { it.value }) { Chip(it.name, model.kind == it.value) { model.kind = it.value } }
-            }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // 指定好友和密码可见要填额外内容，这里只保留原设置。
-                if (privacies.none { it.value == model.privacy }) item { Chip("保持原来的隐私设置", true) { } }
-                else items(privacies, { it.value }) { Chip(it.name, model.privacy == it.value) { model.privacy = it.value } }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Toggle("发送动态", model.feed) { model.feed = it }
-                Label("发送动态", 14, modifier = Modifier.weight(1f))
-                val valid = model.title.isNotBlank() && model.body.isNotBlank() && !model.tray.busy && !model.tray.failed
-                PrimaryButton(if (model.loading) "发表中…" else if (model.id == null) "发表" else "保存", filled = valid && !model.loading) {
-                    if (valid) model.publish(done)
                 }
             }
         }

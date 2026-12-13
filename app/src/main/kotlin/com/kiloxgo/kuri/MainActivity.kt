@@ -368,7 +368,7 @@ internal fun KuriApp(store: KuriStore) {
                     }
                     is Screen.Web -> SitePage(screen.url, screen.title, padding)
                     is Screen.Search -> SearchScreen(padding) { text -> push { Screen.FeedView(it, FeedModel("“$text”", "", text, scope)) } }
-                    is Screen.Settings -> SettingsScreen(store, padding, signedIn, ::login) {
+                    is Screen.Settings -> SettingsScreen(store, padding, signedIn, login = ::login) {
                         Session.signOut { signedIn = false; me.show(null); home.refresh() }
                     }
                     is Screen.Login -> SignInScreen(padding, { push { Screen.WebLogin(it) } }, done = ::welcome)

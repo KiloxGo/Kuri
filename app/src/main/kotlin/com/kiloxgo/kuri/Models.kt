@@ -363,7 +363,25 @@ internal class BlogModel(val uid: String, val id: String, title: String, scope: 
     val list = LazyListState()
     val hasMore get() = page < (data?.pages ?: 1)
 
-    fun refresh() = launch { show(Forum.blog(uid, id, 1)) }
+    var reactions by mutableStateOf<Reactions?>(null)
+        private set
+    /** 刚刚选的表态。论坛只让表态一次，不能撤回。 */
+    var reacted by mutableStateOf<String?>(null)
+        private set
+
+    fun refresh() = launch {
+        show(Forum.blog(uid, id, 1))
+        // 表态另外取，取不到不影响看日志。
+        try { show(Forum.reactions(id)) } catch (_: IOException) { }
+    }
+
+    fun show(value: Reactions) { reactions = value }
+
+    fun react(item: Reaction) {
+        reacted = item.id
+        reactions = reactions?.let { all -> all.copy(items = all.items.map { if (it.id == item.id) it.copy(count = it.count + 1) else it }) }
+        launch { show(Forum.reactions(id)) }
+    }
 
     fun show(value: BlogPage) {
         data = value
@@ -398,55 +416,4 @@ internal class ProfileModel(val uid: String?, scope: CoroutineScope) : PageModel
     suspend fun checkUnread() { try { overview = Forum.overview() } catch (_: IOException) { } }
 
     fun show(value: Profile?, counts: Overview? = null) { data = value; overview = counts }
-}
-
-/** 写日志。id 为空时是新日志；每次改动都存草稿，发表成功后清除。 */
-internal class EditorModel(val id: String?, private val store: KuriStore, scope: CoroutineScope) : PageModel(scope) {
-    var ready by mutableStateOf(false)
-        private set
-    /** 原文里图片和样式的记号，保存时还原。 */
-    var marks by mutableStateOf<Map<String, String>>(emptyMap())
-        private set
-    var title by mutableStateOf("")
-        private set
-    var body by mutableStateOf("")
-        private set
-    var kinds by mutableStateOf<List<Choice>>(emptyList())
-        private set
-    var kind by mutableStateOf("0")
-    var privacy by mutableStateOf("0")
-    var feed by mutableStateOf(true)
-    private val key = "blog:${id ?: "new"}"
-    val tray = PhotoTray(key, store, scope, Forum.blogFormUrl(null)) { ticket, picture -> UploadParser.inBlog(Forum.uploadPicture(ticket, picture)) }
-
-    fun load() = launch { show(Forum.blogForm(id)) }
-
-    fun show(form: SiteForm) {
-        val original = Markup.read(form["message"].orEmpty())
-        marks = original.marks
-        title = store.draft("$key:title").ifBlank { form["subject"].orEmpty() }
-        body = store.draft("$key:body").ifBlank { original.text }
-        kinds = form.choices["classid"].orEmpty().filter { it.value.all(Char::isDigit) }
-            .map { if (it.value == "0") it.copy(name = "不分类") else it }
-        kind = form["classid"] ?: "0"
-        privacy = form["friend"] ?: "0"
-        feed = form["makefeed"] != null
-        ready = true
-    }
-
-    fun editTitle(value: String) { title = value; store.saveDraft("$key:title", value) }
-    fun editBody(value: String) { body = value; store.saveDraft("$key:body", value) }
-
-    fun publish(done: () -> Unit) {
-        if (loading) return
-        launch {
-            val (html, pictures) = tray.finish(Markup.write(body, marks), "<br />")
-            Forum.send(Forum.blogFormUrl(id), "input[name=blogsubmit]", pictures + mapOf("subject" to title.trim(), "message" to html,
-                "classid" to kind, "friend" to privacy, "makefeed" to if (feed) "1" else null))
-            store.saveDraft("$key:title", "")
-            store.saveDraft("$key:body", "")
-            tray.clear()
-            done()
-        }
-    }
 }

@@ -30,7 +30,9 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -139,8 +141,21 @@ class ScreenshotTest {
     }
 
     @Test fun shelfEmpty() { render { ShelfPage(store, PaddingValues(top = 40.dp, bottom = 100.dp)) {} }; shoot("shelf") }
+    @Test fun update() {
+        assertEquals(Release("0.1.2", "$SourceUrl/releases/tag/v0.1.2"), Updates.parse("""{"tag_name":"v0.1.2","html_url":"$SourceUrl/releases/tag/v0.1.2"}"""))
+        org.junit.Assert.assertThrows(java.io.IOException::class.java) { Updates.parse("<html>") }
+        org.junit.Assert.assertThrows(java.io.IOException::class.java) { Updates.parse("""{"tag_name":"v9","html_url":"https://example.com/"}""") }
+        render { SettingsScreen(store, padding, false, latest = { Release("9.0.0", "$SourceUrl/releases/tag/v9.0.0") }, login = {}) {} }
+        rule.onNodeWithText("检查更新").performClick()
+        repeat(2) { rule.waitForIdle(); rule.mainClock.advanceTimeBy(300) }
+        shoot("update")
+        rule.onNodeWithText("去下载").performClick()
+        val opened = org.robolectric.Shadows.shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>()).nextStartedActivity
+        assertEquals("$SourceUrl/releases/tag/v9.0.0", opened.dataString)
+    }
+
     @Test fun settings() {
-        render { SettingsScreen(store, padding, false, {}, {}) }
+        render { SettingsScreen(store, padding, false, login = {}) {} }
         shoot("settings")
         rule.onNodeWithContentDescription("打开 GitHub 仓库").performClick()
         val opened = org.robolectric.Shadows.shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>()).nextStartedActivity
@@ -168,21 +183,57 @@ class ScreenshotTest {
     }
 
     @Test fun blog() {
-        val model = BlogModel("7", "21", "", scope).apply { show(SpaceParser.blog("21", SpaceFixtures.blog)) }
+        val model = BlogModel("7", "21", "", scope).apply { show(SpaceParser.blog("21", SpaceFixtures.blog)); show(SpaceParser.reactions(SpaceFixtures.reactions)) }
+        Images.put("https://bbs.yamibo.com/static/image/click/xianhua.gif", 120, sample(60, 60))
         render { BlogScreen(model, store, padding, actions, {}) {} }
         shoot("blog")
+        rule.onNodeWithContentDescription("馒头：鲜花").assertExists()
     }
 
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
     @Test fun editor() {
+        Images.put("https://bbs.yamibo.com/a.jpg", postWidth, sample(1080, 620))
         val model = EditorModel("21", store, scope).apply {
-            show(SpaceParser.form(SpaceFixtures.editor("早上推开窗。&lt;br /&gt;屋顶白了。"), "input[name=blogsubmit]"))
+            show(SpaceParser.form(SpaceFixtures.editor("早上推开窗，&lt;strong&gt;屋顶白了&lt;/strong&gt;。&lt;p align=&quot;center&quot;&gt;&lt;img src=&quot;https://bbs.yamibo.com/a.jpg&quot;&gt;&lt;/p&gt;想起去年。"), "input[name=blogsubmit]"))
         }
         assertEquals("3", model.privacy)
         render { EditorScreen(model, padding, actions) {} }
-        rule.onNodeWithContentDescription("今天发生了什么？").performTextInput("雪还在下。")
+        rule.mainClock.advanceTimeBy(300)
+        val last = model.diary.pieces.last() as Words
+        rule.runOnUiThread { last.value = last.value.copy(selection = androidx.compose.ui.text.TextRange(last.text.length)); model.diary.focus(last) }
+        repeat(2) { rule.waitForIdle(); rule.mainClock.advanceTimeBy(400) }
+        rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("正文"))[1].performTextInput("雪还在下。")
         shoot("editor")
-        // 草稿随写随存。
-        assertTrue(store.draft("blog:21:body").contains("雪还在下。"))
+        assertEquals("想起去年。雪还在下。", last.text)
+        // 草稿随写随存，图片原样留着。
+        assertTrue(store.draft("blog:21:html").let { "雪还在下。" in it && "https://bbs.yamibo.com/a.jpg" in it && "<strong>屋顶白了</strong>" in it })
+        // 改回原样就不留草稿。
+        rule.runOnUiThread { model.diary.edit(last, last.value.copy(text = "想起去年。")) }
+        assertEquals("", store.draft("blog:21:html"))
+        rule.runOnUiThread { model.diary.edit(last, last.value.copy(text = "想起去年。雪还在下。")) }
+        // 在图片后面的行首退格，选中图片；再退一次删除。
+        rule.runOnUiThread { last.value = last.value.copy(selection = androidx.compose.ui.text.TextRange.Zero) }
+        repeat(2) {
+            repeat(2) { rule.waitForIdle(); rule.mainClock.advanceTimeBy(250) }
+            rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("正文"))[1].performKeyInput { pressKey(androidx.compose.ui.input.key.Key.Backspace) }
+            if (it == 0) assertTrue(model.diary.selected != null)
+        }
+        assertEquals("早上推开窗，屋顶白了。\n想起去年。雪还在下。", (model.diary.pieces.single() as Words).text)
+    }
+
+    /** 重新打开时，草稿里的配图还在原来的位置。 */
+    @Test fun editorDraftPhotos() {
+        store.saveDraft("blog:new:photos", org.json.JSONArray().put(org.json.JSONObject().put("number", 3).put("code", "<img src=\"https://bbs.yamibo.com/b.jpg\">")
+            .put("fields", org.json.JSONObject().put("picids[9]", "9"))).toString())
+        store.saveDraft("blog:new:html", "上面<br /><img data-photo=\"3\"><br />下面")
+        store.saveDraft("blog:new:title", "雪")
+        val model = EditorModel(null, store, scope).apply { show(SpaceParser.form(SpaceFixtures.editor(""), "input[name=blogsubmit]")) }
+        assertTrue(model.valid)
+        assertEquals("上面<br /><img src=\"https://bbs.yamibo.com/b.jpg\"><br />下面" to mapOf("picids[9]" to "9"), model.content())
+        model.remove(model.diary.pieces[1] as Figure)
+        assertEquals("上面<br />下面" to emptyMap<String, String>(), model.content())
+        assertEquals("", store.draft("blog:new:photos"))
+        listOf("html", "title").forEach { store.saveDraft("blog:new:$it", "") }
     }
 
     /** 已传好的图随草稿保存；没写进正文的图发表时放在最后。 */

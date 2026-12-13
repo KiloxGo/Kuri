@@ -391,6 +391,7 @@ internal fun BlogScreen(model: BlogModel, store: KuriStore, padding: PaddingValu
                         }
                     }
                 }
+                item("reactions") { ReactionView(model, data.edit != null, actions) }
                 item("comments") {
                     SectionTitle(if (model.comments.isEmpty()) "还没有评论" else "评论", Modifier.padding(start = 4.dp, top = 22.dp), data.replies)
                 }

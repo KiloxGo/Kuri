@@ -64,6 +64,10 @@ internal data class BlogPage(
     val pages: Int,
 )
 
+internal data class Reaction(val id: String, val name: String, val count: Int, val image: String, val link: String)
+internal data class Reactor(val uid: String, val name: String, val avatar: String?, val reaction: String)
+internal data class Reactions(val items: List<Reaction>, val people: List<Reactor>)
+
 internal data class Choice(val value: String, val name: String)
 
 /** 网页表单：隐藏字段原样带回，只替换用户填的那几项。 */
@@ -179,6 +183,24 @@ internal object SpaceParser {
             page = page,
             pages = pages,
         )
+    }
+
+    fun reactions(text: String): Reactions {
+        val doc = ForumParser.document(unwrap(text))
+        return Reactions(doc.select("a[href*='ac=click'][href*='op=add']").map { link ->
+            Reaction(ForumParser.query(link.attr("href"), "clickid").orEmpty(), link.ownText().trim(), link.selectFirst("em")?.text()?.toIntOrNull() ?: 0,
+                link.selectFirst("img")?.absUrl("src").orEmpty(), link.absUrl("href"))
+        }, doc.select("#trace_ul li").mapNotNull { row ->
+            val name = row.selectFirst("p a") ?: return@mapNotNull null
+            val uid = Regex("uid[-=](\\d+)").find(name.attr("href"))?.groupValues?.get(1) ?: return@mapNotNull null
+            Reactor(uid, name.text(), row.selectFirst(".avt img")?.absUrl("src")?.ifBlank { null }, row.selectFirst(".avt a")?.attr("title").orEmpty())
+        })
+    }
+
+    /** 表态成功时论坛走的也是报错回调，只能看文字。 */
+    fun requireReacted(text: String) {
+        val notice = Jsoup.parse(unwrap(text)).apply { select("script, style, h3, button").remove() }.text().trim()
+        if (listOf("成功", "完成").none { it in notice }) throw ForumNotice(notice.take(120).ifBlank { "论坛没有确认结果，请先刷新看看" })
     }
 
     /** 找到包含 marker 的表单。 */

@@ -157,6 +157,18 @@ internal object Http {
         }
     }
 
+    /** 论坛以外的接口，不带论坛的登录状态。 */
+    suspend fun outside(url: String): String = withContext(Dispatchers.IO) {
+        try {
+            pages.newCall(Request.Builder().url(url).header("User-Agent", "Kuri").build()).await().use { response ->
+                if (!response.isSuccessful) throw IOException("GitHub 暂时无法访问（${response.code}），稍后再试")
+                response.body?.string().orEmpty()
+            }
+        } catch (error: IOException) {
+            throw if (error.message?.startsWith("GitHub") == true) error else IOException("连不上 GitHub，检查网络后再试", error)
+        }
+    }
+
     suspend fun image(url: String): ByteArray = withContext(Dispatchers.IO) {
         images.newCall(request(url)).await().use { response ->
             if (!response.isSuccessful) throw IOException("图片加载失败（${response.code}）")
@@ -236,6 +248,15 @@ internal object Forum {
     suspend fun feed(url: String, page: Int): FeedPage = fetch(if (page == 1) url else "$url&page=$page", SpaceParser::feed)
 
     suspend fun blog(uid: String, id: String, page: Int): BlogPage = fetch("${blogUrl(uid, id)}&page=$page") { SpaceParser.blog(id, it) }
+
+    /** 手机版页面没有表态，从电脑版的局部刷新接口取。clickid 只是必填，不影响结果。 */
+    suspend fun reactions(id: String): Reactions =
+        fetch("${ForumHost}home.php?mod=spacecp&ac=click&op=show&clickid=1&idtype=blogid&id=$id&mobile=no&inajax=1", SpaceParser::reactions)
+
+    suspend fun react(item: Reaction) {
+        val result = Http.page(item.link + "&mobile=no&inajax=1").html
+        withContext(Dispatchers.Default) { SpaceParser.requireReacted(result) }
+    }
 
     /** 返回结果和可翻页的地址。 */
     suspend fun search(text: String): Pair<FeedPage, String> {

@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,6 +46,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.launch
+import java.io.IOException
 
 @Composable
 internal fun ShelfPage(store: KuriStore, padding: PaddingValues, open: (ThreadRecord) -> Unit) {
@@ -82,7 +85,7 @@ internal fun ShelfPage(store: KuriStore, padding: PaddingValues, open: (ThreadRe
 }
 
 @Composable
-internal fun SettingsScreen(store: KuriStore, padding: PaddingValues, signedIn: Boolean, login: () -> Unit, signOut: () -> Unit) {
+internal fun SettingsScreen(store: KuriStore, padding: PaddingValues, signedIn: Boolean, latest: suspend () -> Release = Updates::latest, login: () -> Unit, signOut: () -> Unit) {
     var cache by remember { mutableLongStateOf(Http.cacheSize()) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, padding.calculateTopPadding(), 16.dp, padding.calculateBottomPadding()),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -123,10 +126,40 @@ internal fun SettingsScreen(store: KuriStore, padding: PaddingValues, signedIn: 
                 }
             }
         }
+        item { UpdateCard(latest) }
         item { SourceCard() }
         item {
             Label("Kuri 是第三方客户端，与百合会官方无关。内容版权归原作者所有。", 12, Theme.colors.muted,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
+        }
+    }
+}
+
+@Composable
+private fun UpdateCard(latest: suspend () -> Release) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val current = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
+    var checking by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var found by remember { mutableStateOf<Release?>(null) }
+    val update = found?.takeIf { Updates.newer(it.version, current) }
+    Group {
+        Line(if (update != null) "有新版本 ${update.version}" else "版本更新", when {
+            checking -> "正在询问 GitHub…"
+            error != null -> error!!
+            update != null -> "当前 $current，下载后直接安装即可覆盖"
+            found != null -> "当前 $current，已经是最新版本"
+            else -> "当前 $current"
+        }) {
+            if (update != null) PrimaryButton("去下载") { openExternal(context, update.link) }
+            else if (!checking) Label("检查更新", 15, Theme.colors.chestnut, FontWeight.SemiBold, Modifier.pressable {
+                checking = true
+                error = null
+                scope.launch {
+                    try { found = latest() } catch (problem: IOException) { error = problem.message } finally { checking = false }
+                }
+            }.padding(8.dp))
         }
     }
 }

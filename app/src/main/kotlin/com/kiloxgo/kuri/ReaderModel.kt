@@ -262,7 +262,7 @@ internal class ComposeModel(val board: Board, private val store: KuriStore, scop
 
     private val url = "${ForumHost}forum.php?mod=post&action=newthread&fid=${board.id}&mobile=2"
 
-    val tray = PhotoTray(key, store, scope, url, Forum::attach)
+    val tray = PhotoTray(key, store, scope, url, send = Forum::attach)
 
     /** 附带的投票。 */
     var polling by mutableStateOf(store.draft("$key:poll").isNotBlank())

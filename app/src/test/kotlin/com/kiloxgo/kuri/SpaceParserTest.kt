@@ -46,6 +46,10 @@ internal object SpaceFixtures {
     val people = """<html><body><div id="friend_ul" class="imglist mt10 cl"><ul><li><span class="mimg"><a href="home.php?mod=space&amp;uid=8&amp;mobile=2"><img src="https://bbs.yamibo.com/a8.jpg"></a></span>
 <p class="mtit"><a href="home.php?mod=space&amp;do=pm&amp;subop=view&amp;touid=8&amp;mobile=2" class="mico">发消息</a><a href="home.php?mod=space&amp;uid=8&amp;mobile=2"><span>馒头</span></a></p><p class="mtxt">喜欢雪天</p></li></ul></div></body></html>"""
 
+    val reactions = """<?xml version="1.0"?><root><![CDATA[<table class="atd"><tr><td><a href="home.php?mod=spacecp&amp;ac=click&amp;op=add&amp;clickid=1&amp;idtype=blogid&amp;id=21&amp;hash=ab"><img src="static/image/click/luguo.gif" alt="" /><br />路过</a></td>
+<td><a href="home.php?mod=spacecp&amp;ac=click&amp;op=add&amp;clickid=4&amp;idtype=blogid&amp;id=21&amp;hash=ab"><div class="atdc"><div class="ac2"><em>2</em></div></div><img src="static/image/click/xianhua.gif" alt="" /><br />鲜花</a></td></tr></table>
+<div id="trace_div"><ul id="trace_ul"><li><div class="avt"><a href="space-uid-8.html" title="鲜花"><img src="https://bbs.yamibo.com/a8.jpg"></a></div><p><a href="space-uid-8.html" title="馒头">馒头</a></p></li></ul></div>]]></root>"""
+
     fun editor(message: String, friend: String = "3") = """<html><body><form id="scbar" action="search.php"><input name="srchtxt"></form>
 <form method="post" action="home.php?mod=spacecp&amp;ac=blog&amp;blogid=21" enctype="multipart/form-data"><input type="text" name="subject" value="初雪"><textarea name="message">$message</textarea>
 <select name="classid"><option value="0">------</option><option value="3" selected>日记</option><option value="addoption">+新建分类</option></select>
@@ -119,7 +123,7 @@ class SpaceParserTest {
         assertEquals("3", form["friend"])
         assertEquals("3", form["classid"])
         assertEquals("abcd1234", form["formhash"])
-        assertEquals("第一行\n第二行", Markup.read(form["message"]!!).text)
+        assertEquals("第一行\n第二行", words(Diary().apply { read(form["message"]!!) }).single().text)
         assertNull(form["noreply"])
         assertNull(form["go"])
         val sent = form.with(mapOf("subject" to "大雪", "makefeed" to null))
@@ -129,21 +133,97 @@ class SpaceParserTest {
         assertEquals(1, sent.fields.count { it.first == "subject" })
     }
 
-    private fun roundTrip(html: String) = Markup.read(html).let { Markup.write(it.text, it.marks) }
+    private fun words(diary: Diary) = diary.pieces.filterIsInstance<Words>()
+    private fun roundTrip(html: String) = Diary().apply { read(html) }.write { null }.replace("<br />", "<br>")
+    private fun Words.type(at: Int, text: String) = androidx.compose.ui.text.input.TextFieldValue(this.text.replaceRange(at, at, text), androidx.compose.ui.text.TextRange(at + text.length))
 
-    @Test fun markup() {
+    @Test fun diaryKeepsOriginal() {
+        listOf(
+            "看<b>图</b><img src=\"a.jpg?x=1&amp;y=2\"><br><span style=\"color:red\">红<i>斜</i></span>",
+            "甲<br><img src=\"https://bbs.yamibo.com/a.jpg\"><br>乙<br>丙<br><br>丁",
+            "甲<div>乙</div><div>丙</div><div>丁</div>",
+            "<p style=\"text-align:center\"><img src=\"a.jpg\"></p><p>后面</p>",
+            "<div align=\"left\">第一段<br>第二行</div><div align=\"left\"><br></div><div align=\"left\">第三段</div>",
+            "甲<br><br><p>乙</p>",
+            "<img src=\"a.jpg\"><img src=\"b.jpg\"><br><img src=\"c.jpg\">",
+            "笑<img src=\"static/image/smiley/x/1.gif\" smilieid=\"1\">脸",
+            "表<table><tbody><tr><td>1</td></tr></tbody></table>格",
+            "1 &lt; 2 &amp; 3",
+        ).forEach { assertEquals(it, roundTrip(it)) }
+        // 存成草稿再读回来也一样。
         val text = "今天 <3 & 开心\n\n  缩进一行"
-        val plain = Markup.read(SpaceParser.toHtml(text))
-        assertEquals(text, plain.text)
-        assertTrue(plain.marks.isEmpty())
-        assertEquals("甲\n乙", Markup.read("<p>甲</p><p>乙</p>").text)
-        // 图片和样式用记号代替，保存时原样还原。
-        val rich = "看<b>图</b><img src=\"a.jpg?x=1&amp;y=2\"><br /><span style=\"color:red\">红<i>斜</i></span>"
-        val marked = Markup.read(rich)
-        assertEquals("看[粗体1]图[/粗体1][原图2]\n[样式3]红[斜体4]斜[/斜体4][/样式3]", marked.text)
-        assertEquals(rich, roundTrip(rich).replace("<br>", "<br />"))
-        // 记号被删掉一半时只丢样式，不留下没闭合的标签。
-        assertEquals("看图", Markup.write("看[粗体1]图", mapOf("粗体1" to "<b>")))
+        val diary = Diary().apply { read(SpaceParser.toHtml(text)) }
+        assertEquals(text, words(diary).single().text)
+        assertEquals(text, words(Diary().apply { read(diary.draft()) }).single().text)
+    }
+
+    /** 正文里任何时候都看不到记号；旧版误存进去的也去掉。 */
+    @Test fun diaryHasNoMarks() {
+        val diary = Diary().apply { read("前<p align=\"center\"><img src=\"a.jpg\"></p>后") }
+        assertEquals(listOf("前", "后"), words(diary).map { it.text })
+        assertEquals(1, diary.pieces.count { it is Figure })
+        assertEquals("前<br>后", roundTrip("前<br>[段落2][原图3][/段落2]后"))
+        assertEquals("甲<br /><img data-photo=\"2\"><br />乙", Diary.upgrade("甲\n[图2]\n[粗体1]乙[/粗体1]"))
+    }
+
+    @Test fun diaryEditing() {
+        val diary = Diary().apply { read("早上<strong>下雪</strong>了") }
+        val first = words(diary).single()
+        diary.focus(first)
+        // 接着粗体写还是粗体，改动不影响别处。
+        diary.edit(first, first.type(4, "啦"))
+        assertEquals("早上<strong>下雪啦</strong>了", diary.write { null })
+        first.value = first.value.copy(selection = androidx.compose.ui.text.TextRange(2, 5))
+        assertTrue(diary.active(Style.Bold))
+        diary.toggle(Style.Bold)
+        assertEquals("早上下雪啦了", diary.write { null })
+        // 没选文字时先开斜体再写。
+        first.value = first.value.copy(selection = androidx.compose.ui.text.TextRange(6))
+        diary.toggle(Style.Italic)
+        diary.edit(first, first.type(6, "！"))
+        assertEquals("早上下雪啦了<em>！</em>", diary.write { null })
+
+        // 在中间插图，再在后面接着写。
+        first.value = first.value.copy(selection = androidx.compose.ui.text.TextRange(2))
+        val photo = Photo(1, null, Uploaded("<img src=\"x.jpg\">", emptyMap()))
+        diary.insert(listOf(photo, Photo(2, null, Uploaded("<img src=\"y.jpg\">", emptyMap()))))
+        val rest = diary.focused!!
+        diary.edit(rest, rest.type(0, "看，"))
+        assertEquals("早上<br /><img src=\"x.jpg\"><br /><img src=\"y.jpg\"><br />看，下雪啦了<em>！</em>", diary.write { it.done?.code })
+        assertEquals("早上<br /><img data-photo=\"1\"><br /><img data-photo=\"2\"><br />看，下雪啦了<em>！</em>", diary.draft())
+        // 第一次退格只选中图片，第二次才删。
+        assertNull(diary.backspace(rest))
+        assertEquals(2, diary.photos.size)
+        assertEquals(2, diary.backspace(rest)!!.photo!!.number)
+        diary.remove(diary.pieces.first { it is Figure } as Figure)
+        assertEquals("早上<br />看，下雪啦了<em>！</em>", diary.write { null })
+    }
+
+    /** 表情是两个编码单元，换成另一个表情时不能拆开。 */
+    @Test fun diaryEmoji() {
+        val diary = Diary().apply { read("笑🙂") }
+        val first = words(diary).single()
+        diary.edit(first, androidx.compose.ui.text.input.TextFieldValue("笑😀"))
+        assertEquals("笑😀", first.runs.joinToString("") { it.text })
+        assertEquals("笑😀", diary.write { null })
+    }
+
+    @Test fun versions() {
+        assertTrue(Updates.newer("0.1.10", "0.1.9"))
+        assertTrue(Updates.newer("0.2", "0.1.9"))
+        assertTrue(!Updates.newer("0.1.1", "0.1.1"))
+        assertTrue(!Updates.newer("0.1.0", "0.1.1"))
+    }
+
+    @Test fun reactions() {
+        val data = SpaceParser.reactions(SpaceFixtures.reactions)
+        assertEquals(listOf("路过" to 0, "鲜花" to 2), data.items.map { it.name to it.count })
+        assertEquals("4", data.items[1].id)
+        assertTrue(data.items[1].link.startsWith("https://bbs.yamibo.com/home.php?mod=spacecp&ac=click&op=add"))
+        assertEquals(Reactor("8", "馒头", "https://bbs.yamibo.com/a8.jpg", "鲜花"), data.people.single())
+        SpaceParser.requireReacted("<root><![CDATA[<h3><em>提示信息</em></h3><div class=\"c altw\"><div class=\"alert_error\">表态完成<script>errorhandle_x('表态完成', {'id':'21'});</script></div></div>]]></root>")
+        assertEquals("抱歉，您尚未进行正常的表态操作", assertThrows(ForumNotice::class.java) {
+            SpaceParser.requireReacted("<root><![CDATA[<h3><em>提示信息</em></h3><div><div class=\"alert_error\">抱歉，您尚未进行正常的表态操作</div></div><p><button><strong>确定</strong></button></p>]]></root>") }.message)
     }
 
     @Test fun submitResult() {

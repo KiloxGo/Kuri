@@ -34,19 +34,19 @@ Kuri 是[百合会论坛](https://bbs.yamibo.com)的 Android 客户端。它把�
 
 **帖子**　投票、评分、点评、折叠、代码和「回复可见」。可以只看楼主、倒序、按页跳转，回帖和发帖都能配图。
 
-**空间**　写日志、传照片、换头像、改资料，也能看好友、私信、提醒和留言板。
+**空间**　写日志时图片直接排在正文里，还能看到谁给日志表了态。也可以传照片、改资料，看好友、私信、提醒和留言板。
 
 **外观**　浅色与深色。在 HyperOS 4 上，导航、按钮和面板可以换成系统原生的柔光玻璃。
 
 ## 安装
 
-从 [Releases](https://github.com/KiloxGo/Kuri/releases/latest) 下载 APK，需要 Android 11 或更高版本。
+从 [Releases](https://github.com/KiloxGo/Kuri/releases/latest) 下载 APK，需要 Android 11 或更高版本。以后可以在设置里检查更新。
 
 漫画、文学等版块只对论坛会员开放，登录后才能看到。签到和部分登录带有人机验证，要在应用内打开的论坛网页里亲手完成。
 
 ## 隐私
 
-- 没有统计、广告和自建服务器，只连接论坛和帖子里引用的图片。
+- 没有统计、广告和自建服务器，只连接论坛和帖子里引用的图片。点「检查更新」时会访问一次 GitHub。
 - 密码只提交给论坛，不保存。登录状态留在本机，也不参与系统备份。
 - 书架、浏览记录、草稿和设置都只存在本机。
 
@@ -75,8 +75,10 @@ Kuri 是[百合会论坛](https://bbs.yamibo.com)的 Android 客户端。它把�
 | `Models.kt` `ReaderModel.kt` `Store.kt` | 页面状态、阅读进度和本地设置 |
 | `Reader.kt` `ComicReader.kt` `NovelReader.kt` | 纸质翻页和两种阅读器 |
 | `ThreadScreen.kt` `PostParts.kt` | 帖子页，以及投票、评分、折叠等帖内组件 |
-| `Publish.kt` `WritePages.kt` | 发帖、写日志、图片压缩和上传 |
+| `Publish.kt` `WritePages.kt` | 发帖、回复、图片压缩和上传 |
+| `Diary.kt` `DiaryPages.kt` | 日志编辑器和日志表态 |
 | `ForumPages.kt` `LibraryPages.kt` `SpacePages.kt` `AccountScreens.kt` `AccountEdit.kt` `SecondaryPages.kt` | 其余页面 |
+| `Updates.kt` | 检查新版本 |
 | `Style.kt` | 配色、图标、玻璃和基础组件 |
 
 源码在 `app/src/main/kotlin/com/kiloxgo/kuri`，README 图片的排版在 `docs/src`。
