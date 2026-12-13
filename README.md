@@ -5,8 +5,6 @@
   <img src="docs/hero-light.png" alt="Kuri，百合会客户端：看帖，追漫画，读小说，写今天的日记">
 </picture>
 
-<br><br>
-
 [![Release](https://img.shields.io/github/v/release/KiloxGo/Kuri?style=flat-square&label=%E4%B8%8B%E8%BD%BD&labelColor=35241A&color=8C5A30)](https://github.com/KiloxGo/Kuri/releases/latest)
 ![Android 11+](https://img.shields.io/badge/Android-11%2B-3F7137?style=flat-square&labelColor=35241A)
 [![GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-C94F38?style=flat-square&labelColor=35241A)](LICENSE)
@@ -15,17 +13,15 @@
 
 </div>
 
-<br>
-
 Kuri 是[百合会论坛](https://bbs.yamibo.com)的 Android 客户端。它把论坛页面重新排成原生界面：漫画像书一样翻，小说只留正文，帖子里的投票和评分随手就能点。
 
 <p align="center">
-  <img src="docs/manga.png" width="49%" alt="漫画：按书封排列，标出作者和话数">
-  <img src="docs/novel.png" width="49%" alt="小说：只留楼主写的章节，可调纸色、字号和行距">
+  <img src="docs/card-manga.png" width="49%" alt="漫画：按书封排列，标出作者和话数">
+  <img src="docs/card-novel.png" width="49%" alt="小说：只留楼主写的章节，可调纸色、字号和行距">
 </p>
 <p align="center">
-  <img src="docs/thread.png" width="49%" alt="帖子：投票、折叠和回复可见内容">
-  <img src="docs/diary.png" width="49%" alt="空间：日志、相册、好友和私信">
+  <img src="docs/card-thread.png" width="49%" alt="帖子：投票、折叠和回复可见内容">
+  <img src="docs/card-diary.png" width="49%" alt="空间：日志、相册、好友和私信">
 </p>
 
 ## 功能
