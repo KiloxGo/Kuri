@@ -5,6 +5,8 @@
   <img src="docs/hero-light.png" alt="Kuri，百合会客户端：看帖，追漫画，读小说，写今天的日记">
 </picture>
 
+<br>
+
 [![Release](https://img.shields.io/github/v/release/KiloxGo/Kuri?style=flat-square&label=%E4%B8%8B%E8%BD%BD&labelColor=35241A&color=8C5A30)](https://github.com/KiloxGo/Kuri/releases/latest)
 ![Android 11+](https://img.shields.io/badge/Android-11%2B-3F7137?style=flat-square&labelColor=35241A)
 [![GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-C94F38?style=flat-square&labelColor=35241A)](LICENSE)
